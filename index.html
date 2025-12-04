@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset='utf-8'>
+    <meta name='viewport' content='width=device-width, initial-scale=1.0, user-scalable=no'>
+    <title>WebXR SLAM AR - Fixed Placement (Stability Fix)</title>
+    
+    <script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+    
+    <script>
+        AFRAME.registerComponent('ar-placement', {
+            init: function () {
+                const el = this.el;
+                this.modelPlaced = false;
+                
+                // ARセッションが開始したらイベントリスナーを設定
+                el.sceneEl.addEventListener('enter-vr', (e) => {
+                    if (el.sceneEl.is('ar-mode')) {
+                        // タップ時に実行される関数
+                        const placeModel = (e) => {
+                            if (this.modelPlaced) return;
+
+                            const session = el.sceneEl.renderer.xr.getSession();
+                            const frame = el.sceneEl.frame;
+                            if (!frame) return;
+
+                            // 画面中央でヒットテストを実行
+                            const hitTestPromise = session.requestHitTestSource({
+                                space: el.sceneEl.renderer.xr.getReferenceSpace(),
+                                offset: { x: 0, y: 0, z: -1 } 
+                            });
+                            
+                            hitTestPromise.then((hitTestResults) => {
+                                const hit = hitTestResults[0];
+                                if (hit) {
+                                    const pose = hit.getPose(el.sceneEl.renderer.xr.getReferenceSpace());
+                                    
+                                    // 厳密なSLAM配置座標を取得
+                                    const hitX = pose.transform.position.x;
+                                    const hitY = pose.transform.position.y;
+                                    const hitZ = pose.transform.position.z;
+                                    
+                                    // モデルの高さを地面のY座標から 1.5m に設定して配置
+                                    el.setAttribute('position', {
+                                        x: hitX, 
+                                        y: hitY + 1.5, // 地面座標 + 1.5m の高さ
+                                        z: hitZ
+                                    }); 
+                                    
+                                    el.setAttribute('visible', true);
+                                    this.modelPlaced = true;
+                                }
+                                hitTestResults[0].cancel();
+                            });
+                        };
+
+                        // イベントリスナーの追加
+                        document.body.addEventListener('touchend', placeModel, {once: true});
+                    }
+                });
+            }
+        });
+    </script>
+</head>
+<body style='margin : 0px; overflow: hidden;'>
+
+    <a-scene 
+        renderer="colorManagement: true; alpha: true;" webxr="requiredFeatures: ['hit-test', 'local-floor']; optionalFeatures: ['dom-overlay'];"
+        >
+
+        <a-entity
+            gltf-model="./base_basic_pbr.glb"  visible="false"                   scale="0.1 0.1 0.1"               position="0 0 0"                  rotation="0 0 0"
+            ar-placement                      >
+        </a-entity>
+
+        <a-camera user-height="1.6"></a-camera>
+    </a-scene>
+</body>
+</html>
